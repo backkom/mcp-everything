@@ -27,12 +27,64 @@
 
 ---
 
-## 第一步：安全开启 Everything 本地 HTTP 服务
+## 部署方式一：让 AI 自动部署（推荐）
 
-为了让服务仅对本机可见且只暴露索引路径，强烈建议按下面步骤配置 `Everything.ini`（Everything 1.4 的 GUI 设置页没有绑定 IP 输入框，需通过配置文件设置）：
+最省事的方式是在新电脑上直接把本仓库交给 **Antigravity / T3 Code / Codex** 自动部署。相比纯手动步骤，AI 会自动完成：
+- 检查本机 Node.js 版本、Everything 进程与 `18000` 端口占用冲突；
+- 核对 `%APPDATA%\Everything\Everything.ini` 并按安全只读规范引导重启生效；
+- 自动发现本机存在的 Antigravity、T3 Code（含哈希目录）与 Codex 配置路径，先跑 `-DryRun` 预演再幂等写入；
+- 自动校验所有 JSON/TOML 语法与 UTF-8 无 BOM 格式，并运行全套端到端测试。
 
-1. **右键右下角系统托盘的 Everything 图标 → 退出**。  
-   > ⚠️ **注意**：点窗口右上角 `×` 只是最小化到托盘，并未退出；如果在未退出的情况下改配置，Everything 退出时会用内存中的旧配置把文件覆盖回去。
+### 直接复制给 AI 的提示词
+
+- **场景 A：还没克隆仓库（直接给 AI 仓库地址）**
+  > 请帮我在当前 Windows 电脑上部署 `https://leafserver.work:10000/leaf/mcp-everything.git`：  
+  > 1. 克隆仓库并阅读其中的 `README.md`，严格按照里面的「AI 自动部署执行规范」执行；  
+  > 2. 检查 Everything HTTP 服务是否已安全配置（仅绑定 `127.0.0.1`、开启安全端口如 `18000`、关闭文件下载 `http_server_allow_file_download=0`），若需要先退出 Everything 再改配置，请先明确提示我退出；  
+  > 3. 先执行 `scripts/install.ps1 -DryRun` 确认将修改的路径，再执行正式安装（配置 Antigravity 和 Codex 的 MCP 与全局 `AGENTS.md`）；  
+  > 4. 校验 JSON/TOML 合法性并跑通 `node test/verify.mjs`。
+
+- **场景 B：已经在本地克隆好仓库（在仓库目录下打开 AI 对话）**
+  > 请阅读当前仓库的 [README.md](README.md)，按照其中的「AI 自动部署执行规范」帮我把 `mcp-everything` 部署到本机（同时配置 Antigravity 和 Codex 的 MCP 与全局 `AGENTS.md`），并在部署后完成端到端测试验证。
+
+### AI 自动部署执行规范（给 AI Agent）
+
+AI 在接手部署任务时，按以下 4 个阶段依次执行：
+
+1. **环境预检**
+   - 检查 Node.js（`>= 18`）、Everything 运行状态及 `%APPDATA%\Everything\Everything.ini` 中的 `http_server_enabled`、`http_server_bindings`、`http_server_port`、`http_server_allow_file_download`。
+   - 检查目标端口（默认 `18000`）是否被其他进程占用；若已占用，先换一个空闲端口（如 `18080`）。
+2. **安全配置 Everything HTTP 服务（若尚未就绪）**
+   - **严禁在 Everything 未退出时直接修改 `Everything.ini`**（点窗口右上角 `×` 只是最小化到托盘，Everything 退出时会用内存中的旧配置覆写文件）。
+   - 若需要修改 `Everything.ini`：先明确请用户**右键系统托盘 Everything 图标 → 退出**；确认 `Everything.exe` 托盘进程退出后，将配置设为：
+     ```ini
+     http_server_enabled=1
+     http_server_bindings=127.0.0.1
+     http_server_port=18000
+     http_server_allow_file_download=0
+     ```
+     再请用户重新启动 Everything。
+   - 重启后立即验证：用 `Get-NetTCPConnection -LocalPort <port> -State Listen` 确认 `LocalAddress` **严格只有 `127.0.0.1`**（非 `0.0.0.0` 或 `::`），并用 `curl.exe -sS --noproxy '*' "http://127.0.0.1:<port>/?search=notepad&json=1&path_column=1&count=3"` 确认返回正常 UTF-8 JSON。
+3. **克隆与幂等安装**
+   - 若尚未克隆，克隆仓库到用户目录或常用代码目录（例如 `C:\Users\<User>\mcp-everything` 或工作目录）。
+   - 先运行 `powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -DryRun`（自定义端口时加 `-Port <port>`）预览将修改的文件路径，再执行正式安装。
+   - 若个别沙箱/系统保护目录返回权限拒绝，**不要尝试绕过安全边界**，保留其余已写入的标准配置路径，并在总结中如实告知用户。
+4. **校验与交付**
+   - 确认 `node .\test\verify.mjs`（若改端口则先设置 `$env:EVERYTHING_HTTP_URL`）**10 组测试全部通过**。
+   - 确认写入的所有 `mcp_config.json` 为合法 JSON（无 UTF-8 BOM）、`config.toml` 为合法 TOML、且目标端口仅监听在 `127.0.0.1`。
+   - 最后明确提醒用户：**重启 Antigravity / Codex 或新建对话**以加载新注册的 MCP 工具与全局 `AGENTS.md` 长期记忆。
+
+---
+
+## 部署方式二：手动配置 Everything + 一键脚本部署
+
+如果你习惯自己执行命令，可按下面两步完成部署。
+
+### 1. 安全开启 Everything 本地 HTTP 服务
+
+Everything 1.4 的 GUI 设置页没有绑定 IP 输入框，需通过 `Everything.ini` 配置：
+
+1. **右键右下角系统托盘的 Everything 图标 → 退出**（确认托盘图标消失）。
 2. 打开配置文件 `%APPDATA%\Everything\Everything.ini`，修改以下 4 项（若不存在则新增）：
    ```ini
    http_server_enabled=1
@@ -53,11 +105,9 @@
    curl.exe -sS --noproxy '*' "http://127.0.0.1:18000/?search=notepad&json=1&path_column=1&count=3"
    ```
 
----
+### 2. 克隆仓库并运行一键脚本
 
-## 第二步：一键部署（推荐）
-
-克隆仓库后运行自带安装脚本（支持幂等重复执行，不会覆盖已有其他 MCP 服务或规则）：
+安装脚本支持幂等重复执行，不会覆盖已有其他 MCP 服务或规则：
 
 ```powershell
 git clone https://leafserver.work:10000/leaf/mcp-everything.git
@@ -72,7 +122,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 4. 在对应客户端的全局 `AGENTS.md` 写入带 `<!-- mcp-everything:start --> ... <!-- mcp-everything:end -->` 标记的长期记忆规则。
 5. 检查 `127.0.0.1:18000` 连通性并自动运行全套端到端测试。
 
-### `install.ps1` 常用参数
+#### `install.ps1` 常用参数
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
@@ -87,9 +137,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 
 ---
 
-## 第三步：手动部署（可选）
+## 部署方式三：完全手动部署
 
-如果不想运行脚本，或需要接入其他支持 stdio MCP 的客户端，可参考 [`templates/`](templates/) 下的模板手动配置：
+如果不想运行脚本，或需要接入其他支持 stdio MCP 的客户端，可先按「部署方式二」第 1 步开启 Everything HTTP 服务，再参考 [`templates/`](templates/) 下的模板手动配置：
 
 ### 1. 复制服务文件
 
@@ -148,7 +198,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
 
 ---
 
-## 第四步：验证与生效
+## 验证与生效
 
 在仓库根目录执行端到端测试（脚本会在系统临时目录生成隔离测试夹具并验证全部 10 组 MCP / 搜索功能，结束后自动清理）：
 
@@ -162,6 +212,15 @@ node .\test\verify.mjs
 ```
 
 > **生效提示**：已打开的旧对话不会热加载新增的 MCP 工具与全局规则，部署完成后请**重启 Antigravity / Codex 或新建对话**。之后在对话中直接输入例如 `@PlayerController.cs` 或 `@Assets/Scripts/Deep` 并发送，Agent 就会优先调用 `find_files` 定位精确路径。
+
+### 如何确认 MCP 已起作用
+
+1. **查看工具调用卡片（最直观）**  
+   在任意工程新建对话，发一句例如「帮我找一下 `@PlayerController.cs` 的位置」。查看回复上方的工具调用记录：如果看到调用了 **`everything-search` / `everything_search` → `find_files`**（而不是 `glob` 或终端目录遍历），即说明长期记忆和 MCP 均已生效。
+2. **用被忽略的目录做对比测试**  
+   让 Agent 查找一个只存在于 `Library/`、`Output/` 或 `node_modules/` 里的文件（不要排除该目录）。常规搜索通常会跳过 `.gitignore` 目录或耗时很久，`find_files` 会在几十毫秒内直接返回绝对路径。
+3. **单独确认 Codex 是否加载成功**  
+   新建一个 **Codex** 会话，直接让它「检查是否有 `everything_search` 的 `find_files` 工具，并用它在当前目录找一个文件」，确认出现工具调用记录即可。
 
 ---
 
