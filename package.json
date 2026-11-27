@@ -1,0 +1,21 @@
+{
+  "name": "mcp-everything",
+  "version": "1.0.0",
+  "description": "Zero-dependency MCP stdio server backed by local Everything HTTP JSON API on Windows",
+  "type": "module",
+  "license": "MIT",
+  "main": "./server.mjs",
+  "bin": {
+    "mcp-everything": "./server.mjs"
+  },
+  "os": [
+    "win32"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test/verify.mjs"
+  }
+}

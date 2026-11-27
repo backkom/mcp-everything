@@ -1,0 +1,15 @@
+[mcp_servers.everything_search]
+command = "C:/Program Files/nodejs/node.exe"
+args = ["C:/Users/<YourUser>/.agents/mcp/everything-search/server.mjs"]
+startup_timeout_sec = 30
+tool_timeout_sec = 30
+
+[mcp_servers.everything_search.env]
+EVERYTHING_HTTP_URL = "http://127.0.0.1:18000"
+SystemDrive = "C:"
+SystemRoot = "C:\\Windows"
+windir = "C:\\Windows"
+ProgramData = "C:\\ProgramData"
+ALLUSERSPROFILE = "C:\\ProgramData"
+TEMP = "C:\\Users\\<YourUser>\\AppData\\Local\\Temp"
+TMP = "C:\\Users\\<YourUser>\\AppData\\Local\\Temp"
